@@ -1,3 +1,8 @@
+<p align="right">
+  <a href="https://github.com/EmircanOzkaya17"><img src="https://img.shields.io/badge/TR-8250df?style=for-the-badge" alt="Türkçe (seçili)"></a>
+  <a href="https://github.com/EmircanOzkaya17/EmircanOzkaya17/blob/main/README.en.md"><img src="https://img.shields.io/badge/EN-59636e?style=for-the-badge" alt="Read in English"></a>
+</p>
+
 # Merhaba, ben Emircan Özkaya 👋
 
 **Fırat Üniversitesi'nde bilgisayar mühendisliği öğrencisiyim. Bilgisayarlı görü ve derin öğrenme üzerine çalışıyorum.**

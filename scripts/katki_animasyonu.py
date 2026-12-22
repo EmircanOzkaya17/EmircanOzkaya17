@@ -1,7 +1,7 @@
 """GitHub katkı takvimini nesne tespiti temalı, animasyonlu bir SVG'ye çevirir.
 
 Bir tespit kutusu takvimin üzerinde gezer, katkı yapılan günleri sırayla
-yakalar ve etiketler. Açık ve koyu tema için birer dosya üretir.
+yakalar ve etiketler. Her dil için açık ve koyu temada birer dosya üretir.
 
 Kullanım:  python scripts/katki_animasyonu.py KULLANICI_ADI
 Gereksinim: Python 3.10+ ve oturumu açık GitHub CLI (gh). Ek paket gerekmez.
@@ -27,7 +27,6 @@ YOL_ORANI = 0.45  # durak süresinin yolda geçen kısmı
 KAPANIS = 3.5  # bütün günler yakalandıktan sonraki bekleme
 EN_COK_DURAK = 40  # daha fazla aktif gün varsa kutu yalnızca öne çıkanlarda durur
 
-AYLAR = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split()
 SEVIYELER = ["NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE"]
 
 TEMALAR = {
@@ -40,6 +39,29 @@ TEMALAR = {
         "zemin": "#0d1117", "cerceve": "#3d444d", "yazi": "#f0f6fc", "soluk": "#9198a1",
         "kutu": "#d2a8ff", "etiket_yazi": "#0d1117",
         "hucre": ["#1b2028", "#033a16", "#196c2e", "#2ea043", "#56d364"],
+    },
+}
+
+DILLER = {
+    "tr": {
+        "ek": "",
+        "aylar": "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split(),
+        "gunler": ("Pzt", "Çar", "Cum"),
+        "baslik": "Son bir yıldaki katkılarım",
+        "az_cok": ("Az", "Çok"),
+        "etiket": lambda sayi, gun, ay: f"{sayi} katkı · {gun} {ay}",
+        "sayac": lambda gun, katki: f"Tespit edilen: {gun} aktif gün, {katki} katkı",
+    },
+    "en": {
+        "ek": "-en",
+        "aylar": "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(),
+        "gunler": ("Mon", "Wed", "Fri"),
+        "baslik": "My contributions in the last year",
+        "az_cok": ("Less", "More"),
+        "etiket": lambda sayi, gun, ay: f"{sayi} contribution{'s' * (sayi != 1)} · {ay} {gun}",
+        "sayac": lambda gun, katki: (
+            f"Detected: {gun} active day{'s' * (gun != 1)}, {katki} contribution{'s' * (katki != 1)}"
+        ),
     },
 }
 
@@ -86,17 +108,18 @@ def duraklari_sec(aktif):
     return [max(aktif[a:b], key=lambda g: g["sayi"]) for a, b in zip(sinir, sinir[1:])]
 
 
-def ay_etiketleri(gunler):
+def ay_etiketleri(gunler, aylar):
     """Ayın ilk haftasının üstüne ay adını yazar; birbirine çok yakın olanları atlar."""
     parcalar, son_x = [], -100
     for gun in gunler:
         if gun["tarih"].day <= 7 and gun["tarih"].weekday() == 6 and gun["x"] - son_x >= 3 * ADIM:
-            parcalar.append(f'<text class="soluk" x="{gun["x"]}" y="{UST - 8}">{AYLAR[gun["tarih"].month - 1]}</text>')
+            parcalar.append(f'<text class="soluk" x="{gun["x"]}" y="{UST - 8}">{aylar[gun["tarih"].month - 1]}</text>')
             son_x = gun["x"]
     return parcalar
 
 
-def svg_uret(gunler, tema):
+def svg_uret(gunler, tema, dil):
+    aylar = dil["aylar"]
     aktif = [g for g in gunler if g["sayi"]]
     duraklar = duraklari_sec(aktif)
     css, govde = [], []
@@ -120,12 +143,12 @@ def svg_uret(gunler, tema):
 
     # Başlık, gün adları ve ay adları
     ilk_gun, son_gun = gunler[0]["tarih"], gunler[-1]["tarih"]
-    donem = " – ".join(f"{AYLAR[t.month - 1]} {t.year}" for t in (ilk_gun, son_gun))
-    govde.append(f'<text class="baslik" x="24" y="32">Son bir yıldaki katkılarım</text>')
+    donem = " – ".join(f"{aylar[t.month - 1]} {t.year}" for t in (ilk_gun, son_gun))
+    govde.append(f'<text class="baslik" x="24" y="32">{dil["baslik"]}</text>')
     govde.append(f'<text class="soluk" x="{GENISLIK - 24}" y="32" text-anchor="end">{donem}</text>')
-    for satir, ad in ((1, "Pzt"), (3, "Çar"), (5, "Cum")):
+    for satir, ad in zip((1, 3, 5), dil["gunler"]):
         govde.append(f'<text class="soluk" x="{SOL - 8}" y="{UST + satir * ADIM + 9}" text-anchor="end">{ad}</text>')
-    govde += ay_etiketleri(gunler)
+    govde += ay_etiketleri(gunler, aylar)
 
     # Hücreler: aktif günler, kutu onlara ulaşana kadar boş görünür
     bos = tema["hucre"][0]
@@ -184,7 +207,7 @@ def svg_uret(gunler, tema):
 
         # Etiketler: "23 katkı · 12 Ara"
         for i, d in enumerate(duraklar):
-            yazi = f'{d["sayi"]} katkı · {d["tarih"].day} {AYLAR[d["tarih"].month - 1]}'
+            yazi = dil["etiket"](d["sayi"], d["tarih"].day, aylar[d["tarih"].month - 1])
             en = len(yazi) * 6.35 + 14
             x = min(max(merkez[i][0] - 12, 12), GENISLIK - 12 - en)
             y = merkez[i][1] - 34
@@ -207,13 +230,14 @@ def svg_uret(gunler, tema):
             goster(f"s{i}", bas, toplam if son_mu else varis[i])
         govde.append(
             f'<text class="s{i} sayac" x="{SOL}" y="{alt}" opacity="{int(son_mu)}">'
-            f'Tespit edilen: {gun_sayisi} aktif gün, {katki} katkı</text>'
+            f'{dil["sayac"](gun_sayisi, katki)}</text>'
         )
     sag = SOL + 53 * ADIM - (ADIM - HUCRE)
-    govde.append(f'<text class="soluk" x="{sag}" y="{alt}" text-anchor="end">Çok</text>')
+    az, cok = dil["az_cok"]
+    govde.append(f'<text class="soluk" x="{sag}" y="{alt}" text-anchor="end">{cok}</text>')
     for i, renk in enumerate(tema["hucre"]):
-        govde.append(f'<rect x="{sag - 30 - (5 - i) * ADIM + 3}" y="{alt - 9.5}" width="{HUCRE}" height="{HUCRE}" rx="2" fill="{renk}"/>')
-    govde.append(f'<text class="soluk" x="{sag - 34 - 5 * ADIM}" y="{alt}" text-anchor="end">Az</text>')
+        govde.append(f'<rect x="{sag - 34 - (5 - i) * ADIM + 3}" y="{alt - 9.5}" width="{HUCRE}" height="{HUCRE}" rx="2" fill="{renk}"/>')
+    govde.append(f'<text class="soluk" x="{sag - 38 - 5 * ADIM}" y="{alt}" text-anchor="end">{az}</text>')
 
     yazi_tipi = "-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"
     stil = (
@@ -228,7 +252,7 @@ def svg_uret(gunler, tema):
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {GENISLIK} {YUKSEKLIK}" width="{GENISLIK}" '
-        f'height="{YUKSEKLIK}" role="img"><title>Son bir yıldaki GitHub katkıları</title><style>{stil}</style>'
+        f'height="{YUKSEKLIK}" role="img"><title>{dil["baslik"]}</title><style>{stil}</style>'
         f'<rect x=".5" y=".5" width="{GENISLIK - 1}" height="{YUKSEKLIK - 1}" rx="8" fill="{tema["zemin"]}" '
         f'stroke="{tema["cerceve"]}"/>{"".join(govde)}</svg>\n'
     )
@@ -239,8 +263,10 @@ def main():
         sys.exit("Kullanım: python scripts/katki_animasyonu.py KULLANICI_ADI")
     gunler = takvimi_getir(sys.argv[1])
     CIKTI.mkdir(exist_ok=True)
-    for ad, tema in TEMALAR.items():
-        (CIKTI / f"katki-{ad}.svg").write_text(svg_uret(gunler, tema), encoding="utf-8", newline="\n")
+    for dil in DILLER.values():
+        for ad, tema in TEMALAR.items():
+            dosya = CIKTI / f"katki-{ad}{dil['ek']}.svg"
+            dosya.write_text(svg_uret(gunler, tema, dil), encoding="utf-8", newline="\n")
     print(f"{sum(1 for g in gunler if g['sayi'])} aktif gün, {sum(g['sayi'] for g in gunler)} katkı işlendi.")
 
 
